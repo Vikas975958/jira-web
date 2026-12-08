@@ -1670,7 +1670,7 @@ function OrganizationDashboardContent({
                     >
                       All Types
                     </button>
-                    <button
+                    {/* <button
                       type="button"
                       onClick={() => setRequestTypeFilter(MEMBER_ROLE)}
                       className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
@@ -1691,7 +1691,7 @@ function OrganizationDashboardContent({
                       }`}
                     >
                       Managers
-                    </button>
+                    </button> */}
                   </div>
                 )}
 
