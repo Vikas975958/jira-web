@@ -73,6 +73,19 @@ const AVATAR_STACK_COLORS = [
   "bg-emerald-600 text-white",
 ];
 
+const AVATAR_TOOLTIP_ARROW_COLORS = [
+  "border-t-pink-500",
+  "border-t-orange-500",
+  "border-t-blue-500",
+  "border-t-teal-500",
+  "border-t-purple-600",
+  "border-t-indigo-500",
+  "border-t-rose-500",
+  "border-t-amber-500",
+  "border-t-cyan-600",
+  "border-t-emerald-600",
+];
+
 // ─────────────────────────────────────────────────────────
 // Skeleton loader
 // ─────────────────────────────────────────────────────────
@@ -1079,10 +1092,12 @@ function OrganizationDashboardContent({
                                     mgr.email ||
                                     "Manager";
                                   const initial = name.charAt(0).toUpperCase();
+                                  const colorIndex =
+                                    idx % AVATAR_STACK_COLORS.length;
                                   const colorClass =
-                                    AVATAR_STACK_COLORS[
-                                      idx % AVATAR_STACK_COLORS.length
-                                    ];
+                                    AVATAR_STACK_COLORS[colorIndex];
+                                  const arrowClass =
+                                    AVATAR_TOOLTIP_ARROW_COLORS[colorIndex];
                                   return (
                                     <div
                                       key={mgr.id || mgr.userId || mgr.email}
@@ -1090,9 +1105,13 @@ function OrganizationDashboardContent({
                                     >
                                       <span>{initial}</span>
                                       {/* Only show name of the hovered avatar */}
-                                      <span className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/avatar:flex items-center px-3 py-1 bg-[#1877F2] text-white text-[11px] font-semibold rounded-full shadow-lg whitespace-nowrap z-50 pointer-events-none">
+                                      <span
+                                        className={`absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/avatar:flex items-center px-3 py-1 ${colorClass} text-[11px] font-semibold rounded-full shadow-lg whitespace-nowrap z-50 pointer-events-none`}
+                                      >
                                         {name}
-                                        <span className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-[#1877F2]" />
+                                        <span
+                                          className={`absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent ${arrowClass}`}
+                                        />
                                       </span>
                                     </div>
                                   );
@@ -1118,12 +1137,13 @@ function OrganizationDashboardContent({
                                     "Member";
                                   const initial = name.charAt(0).toUpperCase();
                                   // Offset by managers count so members get different colors too
+                                  const colorIndex =
+                                    ((p.assignedManagers?.length || 0) + idx) %
+                                    AVATAR_STACK_COLORS.length;
                                   const colorClass =
-                                    AVATAR_STACK_COLORS[
-                                      ((p.assignedManagers?.length || 0) +
-                                        idx) %
-                                        AVATAR_STACK_COLORS.length
-                                    ];
+                                    AVATAR_STACK_COLORS[colorIndex];
+                                  const arrowClass =
+                                    AVATAR_TOOLTIP_ARROW_COLORS[colorIndex];
                                   return (
                                     <div
                                       key={mem.id || mem.userId || mem.email}
@@ -1131,9 +1151,13 @@ function OrganizationDashboardContent({
                                     >
                                       <span>{initial}</span>
                                       {/* Only show name of the hovered avatar */}
-                                      <span className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/avatar:flex items-center px-3 py-1 bg-[#1877F2] text-white text-[11px] font-semibold rounded-full shadow-lg whitespace-nowrap z-50 pointer-events-none">
+                                      <span
+                                        className={`absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/avatar:flex items-center px-3 py-1 ${colorClass} text-[11px] font-semibold rounded-full shadow-lg whitespace-nowrap z-50 pointer-events-none`}
+                                      >
                                         {name}
-                                        <span className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-[#1877F2]" />
+                                        <span
+                                          className={`absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent ${arrowClass}`}
+                                        />
                                       </span>
                                     </div>
                                   );
