@@ -120,7 +120,7 @@ export default function AIChat() {
       if (data?.session?.access_token) {
         return data.session.access_token;
       }
-    } catch (_) {}
+    } catch (_) { }
     return Cookies.get("token") || "";
   }, []);
 
@@ -180,7 +180,7 @@ export default function AIChat() {
 
       try {
         await Promise.all([refreshOrganizations(), refreshMembers()]);
-      } catch (_) {}
+      } catch (_) { }
 
       router.refresh();
     },
@@ -238,9 +238,9 @@ export default function AIChat() {
         ...prev.map((m, idx) =>
           idx === msgIndex
             ? {
-                ...m,
-                actionStatus: data.actionError ? "failed" : "confirmed",
-              }
+              ...m,
+              actionStatus: data.actionError ? "failed" : "confirmed",
+            }
             : m,
         ),
         {
@@ -443,11 +443,10 @@ export default function AIChat() {
                   className={`flex ${isAssistant ? "justify-start" : "justify-end"}`}
                 >
                   <div
-                    className={`max-w-[85%] text-[13.5px] leading-relaxed p-3.5 rounded-2xl shadow-sm whitespace-pre-wrap break-words ${
-                      isAssistant
+                    className={`max-w-[85%] text-[13.5px] leading-relaxed p-3.5 rounded-2xl shadow-sm whitespace-pre-wrap break-words ${isAssistant
                         ? "bg-white text-slate-800 rounded-tl-xs"
                         : "bg-blue-600 text-white rounded-tr-xs"
-                    }`}
+                      }`}
                   >
                     <div>{message.content}</div>
 
@@ -473,30 +472,30 @@ export default function AIChat() {
                         </div>
                         {(!message.actionStatus ||
                           message.actionStatus === "pending") && (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={loading}
-                              onClick={() =>
-                                executeConfirmedAction(
-                                  index,
-                                  message.pendingAction,
-                                )
-                              }
-                              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              Confirm
-                            </button>
-                            <button
-                              type="button"
-                              disabled={loading}
-                              onClick={() => handleCancelPendingAction(index)}
-                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        )}
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={loading}
+                                onClick={() =>
+                                  executeConfirmedAction(
+                                    index,
+                                    message.pendingAction,
+                                  )
+                                }
+                                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                disabled={loading}
+                                onClick={() => handleCancelPendingAction(index)}
+                                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          )}
                         {message.actionStatus === "confirmed" && (
                           <span className="inline-block text-[11px] font-semibold text-emerald-700">
                             Confirmed & executed
@@ -553,15 +552,17 @@ export default function AIChat() {
             onSubmit={handleSendMessage}
             className="p-3 bg-white border-t border-slate-100 flex items-center gap-2"
           >
-            <input
+
+            <textarea
               ref={inputRef}
-              type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Type a message..."
               disabled={loading}
-              className="flex-1 text-sm bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400 disabled:opacity-60"
+              rows={1}
+              className="flex-1 min-h-[42px] max-h-32 resize-none overflow-y-auto text-sm bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-slate-800 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400 disabled:opacity-60"
             />
+
             <button
               type="submit"
               disabled={loading || !input.trim()}
