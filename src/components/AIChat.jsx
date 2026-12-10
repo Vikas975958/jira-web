@@ -1,8 +1,22 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
-import { FiX, FiSend, FiMessageSquare, FiAlertCircle, FiRefreshCw } from "react-icons/fi";
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import { usePathname, useParams, useRouter } from "next/navigation";
+import Cookies from "js-cookie";
+import { toast } from "react-toastify";
+import {
+  FiX,
+  FiSend,
+  FiAlertCircle,
+  FiCheck,
+  FiShield,
+} from "react-icons/fi";
 import Portal from "@/components/Portal";
+import { supabase } from "@/lib/supabaseconfig";
+import { useOrganization } from "@/context/OrganizationContext";
+import projectService from "@/services/project.service";
+import taskService from "@/services/task.service";
+import organizationService from "@/services/organization.service";
 
 /**
  * Robot Avatar Icon component matching the floating chat assistant style
@@ -49,11 +63,18 @@ function RobotAvatar({ className = "w-7 h-7" }) {
 }
 
 export default function AIChat() {
+  const pathname = usePathname();
+  const params = useParams();
+  const router = useRouter();
+  const { currentOrg, organizations, refreshOrganizations, refreshMembers } =
+    useOrganization();
+
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      content: "Hi! I'm WorkGrid AI. How can I help you today?",
+      content:
+        "Hi! I'm WorkGrid AI (powered by Gemini). Ask me to add or remove project members, assign tickets, create or update issues, or manage projects.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -62,6 +83,109 @@ export default function AIChat() {
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+
+  const activeOrg =
+    currentOrg?.organizations ||
+    currentOrg ||
+    organizations?.[0]?.organizations ||
+    organizations?.[0];
+
+  const getUiContext = useCallback(() => {
+    let queryProjectId = null;
+    if (typeof window !== "undefined") {
+      queryProjectId = new URLSearchParams(window.location.search).get(
+        "projectId",
+      );
+    }
+    const routeId = typeof params?.id === "string" ? params.id : null;
+    const projectId = pathname?.startsWith("/projects/")
+      ? routeId
+      : queryProjectId;
+    const issueId =
+      pathname?.startsWith("/issues/") || pathname?.startsWith("/tasks/")
+        ? routeId
+        : null;
+
+    return {
+      pathname: pathname || "/dashboard",
+      organizationId: activeOrg?.id || null,
+      projectId: projectId || null,
+      issueId: issueId || null,
+    };
+  }, [pathname, params?.id, activeOrg?.id]);
+
+  const getAuthToken = useCallback(async () => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) {
+        return data.session.access_token;
+      }
+    } catch (_) {}
+    return Cookies.get("token") || "";
+  }, []);
+
+  const syncAfterActions = useCallback(
+    async (actionsExecuted = []) => {
+      if (!Array.isArray(actionsExecuted) || actionsExecuted.length === 0) {
+        return;
+      }
+
+      projectService.clearProjectsCache();
+      taskService.clearTasksCache();
+      organizationService.clearOrganizationCache();
+
+      const eventsToDispatch = new Set();
+
+      for (const action of actionsExecuted) {
+        if (Array.isArray(action.eventNames)) {
+          action.eventNames.forEach((ev) => eventsToDispatch.add(ev));
+        }
+
+        if (action.task && action.tool === "create_ticket") {
+          taskService.saveLocalTask(action.task);
+        } else if (action.task) {
+          taskService.updateLocalTask(action.task.id, action.task);
+        } else if (action.deletedTaskId) {
+          taskService.deleteLocalTask(action.deletedTaskId);
+        }
+
+        if (
+          action.tool === "remove_user_from_project" &&
+          action.projectId &&
+          action.userId
+        ) {
+          projectService.removeLocalProjectMember(
+            action.projectId,
+            action.userId,
+          );
+        } else if (
+          action.tool === "add_user_to_project" &&
+          action.record
+        ) {
+          projectService.saveLocalProjectMembers([action.record]);
+        } else if (action.tool === "create_project" && action.project) {
+          projectService.saveLocalProject(action.project);
+        } else if (action.tool === "update_project" && action.project) {
+          projectService.updateLocalProject(action.project.id, action.project);
+        } else if (action.tool === "delete_project" && action.deletedProjectId) {
+          projectService.deleteLocalProject(action.deletedProjectId);
+        }
+      }
+
+      if (typeof window !== "undefined") {
+        eventsToDispatch.forEach((eventName) => {
+          window.dispatchEvent(new CustomEvent(eventName));
+        });
+      }
+
+      try {
+        await Promise.all([refreshOrganizations(), refreshMembers()]);
+      } catch (_) {}
+
+      router.refresh();
+    },
+    [refreshOrganizations, refreshMembers, router],
+  );
 
   // Auto-scroll to bottom whenever messages or loading state change
   const scrollToBottom = () => {
@@ -78,11 +202,122 @@ export default function AIChat() {
     }
   }, [messages, loading, isOpen]);
 
+  const executeConfirmedAction = async (msgIndex, pendingAction) => {
+    if (loading || !pendingAction) return;
+
+    setMessages((prev) =>
+      prev.map((m, idx) =>
+        idx === msgIndex ? { ...m, actionStatus: "processing" } : m,
+      ),
+    );
+    setLoading(true);
+    setError(null);
+
+    try {
+      const token = await getAuthToken();
+      const response = await fetch("/api/ai-assistant", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          confirmAction: pendingAction,
+          context: getUiContext(),
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to execute confirmed action.");
+      }
+
+      await syncAfterActions(data.actionsExecuted);
+
+      setMessages((prev) => [
+        ...prev.map((m, idx) =>
+          idx === msgIndex
+            ? {
+                ...m,
+                actionStatus: data.actionError ? "failed" : "confirmed",
+              }
+            : m,
+        ),
+        {
+          role: "assistant",
+          content: data.answer || "Action completed.",
+          actionsExecuted: data.actionsExecuted || [],
+        },
+      ]);
+    } catch (err) {
+      console.error("AI Assistant confirmation error:", err);
+      const errMsg = err.message || "Failed to execute confirmed action.";
+      setError(errMsg);
+      toast.error(errMsg);
+      setMessages((prev) =>
+        prev.map((m, idx) =>
+          idx === msgIndex ? { ...m, actionStatus: "pending" } : m,
+        ),
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCancelPendingAction = (msgIndex) => {
+    if (loading) return;
+    setMessages((prev) => [
+      ...prev.map((m, idx) =>
+        idx === msgIndex ? { ...m, actionStatus: "cancelled" } : m,
+      ),
+      {
+        role: "assistant",
+        content: "Action cancelled. Nothing was changed.",
+      },
+    ]);
+  };
+
   const handleSendMessage = async (e) => {
     if (e) e.preventDefault();
     if (!input.trim() || loading) return;
 
     const userText = input.trim();
+
+    // Support text-based confirmation/cancellation when a pendingAction is active
+    const lastPendingIdx = [...messages]
+      .reverse()
+      .findIndex(
+        (m) =>
+          m.role === "assistant" &&
+          m.pendingAction &&
+          (!m.actionStatus || m.actionStatus === "pending"),
+      );
+
+    if (lastPendingIdx !== -1) {
+      const actualIdx = messages.length - 1 - lastPendingIdx;
+      const normalized = userText.toLowerCase();
+      if (/^(yes|y|confirm|proceed|ok|okay|do it)$/i.test(normalized)) {
+        setInput("");
+        setMessages((prev) => [...prev, { role: "user", content: userText }]);
+        await executeConfirmedAction(
+          actualIdx,
+          messages[actualIdx].pendingAction,
+        );
+        return;
+      }
+      if (/^(no|n|cancel|stop|abort|nevermind)$/i.test(normalized)) {
+        setInput("");
+        setMessages((prev) => [
+          ...prev.map((m, idx) =>
+            idx === actualIdx ? { ...m, actionStatus: "cancelled" } : m,
+          ),
+          { role: "user", content: userText },
+          { role: "assistant", content: "Action cancelled. Nothing was changed." },
+        ]);
+        return;
+      }
+    }
+
     const newMessages = [
       ...messages,
       {
@@ -97,13 +332,19 @@ export default function AIChat() {
     setError(null);
 
     try {
+      const token = await getAuthToken();
       const response = await fetch("/api/ai-assistant", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          messages: newMessages,
+          messages: newMessages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+          context: getUiContext(),
         }),
       });
 
@@ -120,16 +361,23 @@ export default function AIChat() {
         throw new Error(data.error || "Unable to generate AI response.");
       }
 
+      await syncAfterActions(data.actionsExecuted);
+
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
           content: data.answer || "No response received.",
+          pendingAction: data.pendingAction || null,
+          actionStatus: data.pendingAction ? "pending" : null,
+          actionsExecuted: data.actionsExecuted || [],
         },
       ]);
     } catch (err) {
       console.error("AI Assistant request error:", err);
-      setError(err.message || "Failed to communicate with AI Assistant.");
+      const errMsg = err.message || "Failed to communicate with AI Assistant.";
+      setError(errMsg);
+      toast.error(errMsg);
     } finally {
       setLoading(false);
     }
@@ -201,7 +449,66 @@ export default function AIChat() {
                         : "bg-blue-600 text-white rounded-tr-xs"
                     }`}
                   >
-                    {message.content}
+                    <div>{message.content}</div>
+
+                    {isAssistant &&
+                      message.actionsExecuted &&
+                      message.actionsExecuted.length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                          <FiCheck className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Executed {message.actionsExecuted.length} Jira{" "}
+                            {message.actionsExecuted.length === 1
+                              ? "action"
+                              : "actions"}
+                          </span>
+                        </div>
+                      )}
+
+                    {isAssistant && message.pendingAction && (
+                      <div className="mt-2.5 pt-2.5 border-t border-slate-200/80 space-y-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700">
+                          <FiShield className="w-3.5 h-3.5 shrink-0" />
+                          <span>{message.pendingAction.title}</span>
+                        </div>
+                        {(!message.actionStatus ||
+                          message.actionStatus === "pending") && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() =>
+                                executeConfirmedAction(
+                                  index,
+                                  message.pendingAction,
+                                )
+                              }
+                              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => handleCancelPendingAction(index)}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        )}
+                        {message.actionStatus === "confirmed" && (
+                          <span className="inline-block text-[11px] font-semibold text-emerald-700">
+                            Confirmed & executed
+                          </span>
+                        )}
+                        {message.actionStatus === "cancelled" && (
+                          <span className="inline-block text-[11px] font-semibold text-slate-400">
+                            Cancelled
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               );

@@ -4,6 +4,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import Header from "@/components/Header";
 import Sidebar from "@/components/Sidebar";
+import AIChat from "@/components/AIChat";
 import {
   OrganizationProvider,
   useOrganization,
@@ -45,6 +46,7 @@ function PrivateLayoutContent({ children }) {
           {children}
         </main>
       </div>
+      {showNav && !pathname?.startsWith("/dashboard") && <AIChat />}
     </div>
   );
 }
