@@ -795,11 +795,11 @@ function TasksBoardContent() {
         <div>
           <button
             type="button"
-            onClick={() => router.push("/projects")}
+            onClick={() => router.back()}
             className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#0F766E] font-medium cursor-pointer transition-colors group"
           >
             <FiArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
-            <span>All Projects</span>
+            <span>Back</span>
           </button>
         </div>
 
